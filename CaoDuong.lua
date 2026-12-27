@@ -1,575 +1,1002 @@
--- ══════════════════════════════════════════════════════
---   OUTCOME // Blox Fruits Suite v3
---   green · fixed combat · merged farm
--- ══════════════════════════════════════════════════════
+--[[
+    BF Size Customizer v2 - Blox Fruits
+    Icy Blue GUI
+    - Body scaling: works with ALL fruit transformations
+    - Weapon scaling: full mesh support
+    - Overall max x50
+    - Hide: RightShift keybind + floating ❄ toggle
+]]--
 
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+for _, name in ipairs({"BFSizeCustomizer", "BFSizeToggle"}) do
+    local old = playerGui:FindFirstChild(name)
+    if old then old:Destroy() end
+end
+
+--============================================================
+-- CONFIG
+--============================================================
+local CONFIG = {
+    BodyScales = {
+        Overall = 1, Head = 1, Torso = 1,
+        Arms = 1, Legs = 1, Accessories = 1,
+    },
+    WeaponScales = {},
+    AutoApply = true,
+}
+
+local gameBaseSizes = setmetatable({}, {__mode = "k"})
+local appliedScales = setmetatable({}, {__mode = "k"})
+
+--============================================================
+-- COLORS — Icy Blue
+--============================================================
 local C = {
-    bg    = Color3.fromRGB(13, 19, 15),
-    surf  = Color3.fromRGB(20, 30, 23),
-    surf2 = Color3.fromRGB(28, 42, 32),
-    acc   = Color3.fromRGB(46, 204, 113),
-    accHi = Color3.fromRGB(96, 240, 156),
-    text  = Color3.fromRGB(232, 246, 236),
-    dim   = Color3.fromRGB(120, 148, 130),
-    red   = Color3.fromRGB(220, 70, 70),
-    off   = Color3.fromRGB(48, 58, 52),
+    bg          = Color3.fromRGB(10,  22,  40),
+    bgGradient1 = Color3.fromRGB(16,  36,  62),
+    bgGradient2 = Color3.fromRGB(8,   18,  34),
+    panel       = Color3.fromRGB(20,  40,  66),
+    panelLight  = Color3.fromRGB(30,  58,  92),
+    accent      = Color3.fromRGB(0,   200, 255),
+    accentDark  = Color3.fromRGB(0,   140, 200),
+    accentGlow  = Color3.fromRGB(120, 230, 255),
+    text        = Color3.fromRGB(220, 240, 255),
+    textDim     = Color3.fromRGB(140, 185, 225),
+    knob        = Color3.fromRGB(190, 240, 255),
 }
 
-local CFG = {
-    running = true,
-    farm = false,          -- bật farm = tự động gom + đánh + quest
-    esp = false,
-    espPlayers = false,
-    espFruits = false,
-    espFlowers = false,
-    noclip = false,
-    antiAfk = true,
-    autoRespawn = true,
-    autoEquip = true,
-    fruitSkills = false,
-    weaponType = "melee",
-    farmRange = 250,
-    attackDelay = 90,
-    walkSpeed = 16,
-    jumpPower = 50,
-}
-
-local P = game:GetService("Players")
-local RS = game:GetService("ReplicatedStorage")
-local UIS = game:GetService("UserInputService")
-local CS = game:GetService("CollectionService")
-local LP = P.LocalPlayer
-
-local Remotes = RS:WaitForChild("Remotes", 10)
-local CommF_ = Remotes:WaitForChild("CommF_", 10)
-local CommE_ = Remotes:WaitForChild("CommE_", 10)
--- fallback nếu tên remote đổi
-if not CommE_ then
-    CommE_ = Remotes:FindFirstChild("CommE") or Remotes:FindFirstChild("CommK_") or CommE_
-end
-
--- ══════════════ WEAPONS ══════════════
-local MELEE = {
-    Combat=1, ["Black Leg"]=1, ["Electric Claw"]=1, ["Dragon Talon"]=1,
-    Godhuman=1, ["Sanguine Art"]=1, Superhuman=1, Death=1, ["Death Step"]=1,
-    ["Fishman Karate"]=1, ["Water Kung Fu"]=1, ["Superhuman"]=1,
-}
-local SWORD = {
-    "Sword","Blade","Saber","Cutlass","Katana","Rapier","Yoru","Shisui",
-    "Wando","Trident","Scythe","Axe","Staff","Cursed","Pole","Bisento",
-    "Dao","Koko","Cane","Saw","Yama","Tushita","Rengoku","Jitte",
-    "Longsword","Dual","Dagger","Twin","Guitar","Hook","Maul","Club",
-    "Saber","Mace","Spear","Glaive","Hammer","Knife","Kunai","Shark",
-}
-local GUN = {
-    "Flintlock","Musket","Cannon","Pistol","Rifle","Bow","Slingshot",
-    "Bazooka","Caster","Acidum","Serpent","Blaster","Shotgun","Revolver",
-    "Launcher","Gatling",
-}
-
-local function classify(name)
-    local low = name:lower()
-    if low:find("fruit") then return "fruit" end
-    if MELEE[name] then return "melee" end
-    for _, p in ipairs(SWORD) do
-        if low:find(p:lower(), 1, true) then return "sword" end
+local function create(className, props)
+    local inst = Instance.new(className)
+    for k, v in pairs(props) do
+        if k ~= "Parent" then inst[k] = v end
     end
-    for _, p in ipairs(GUN) do
-        if low:find(p:lower(), 1, true) then return "gun" end
+    if props.Parent then inst.Parent = props.Parent end
+    return inst
+end
+
+--============================================================
+-- MAIN GUI
+--============================================================
+local gui = create("ScreenGui", {
+    Name = "BFSizeCustomizer",
+    ResetOnSpawn = false,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+    Parent = playerGui,
+})
+
+local main = create("Frame", {
+    Name = "Main",
+    Size = UDim2.new(0, 560, 0, 470),
+    Position = UDim2.new(0.5, -280, 0.5, -235),
+    BackgroundColor3 = C.bg,
+    BorderSizePixel = 0,
+    Parent = gui,
+})
+create("UICorner", {CornerRadius = UDim.new(0, 14), Parent = main})
+create("UIGradient", {
+    Rotation = 90,
+    Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, C.bgGradient1),
+        ColorSequenceKeypoint.new(1, C.bgGradient2),
+    }),
+    Parent = main,
+})
+create("UIStroke", {
+    Color = C.accent, Thickness = 1.5, Transparency = 0.35, Parent = main,
+})
+
+-- Header
+local header = create("Frame", {
+    Name = "Header",
+    Size = UDim2.new(1, 0, 0, 44),
+    BackgroundColor3 = C.panel,
+    BackgroundTransparency = 0.3,
+    BorderSizePixel = 0,
+    Parent = main,
+})
+create("UICorner", {CornerRadius = UDim.new(0, 14), Parent = header})
+create("Frame", {
+    Size = UDim2.new(1, -20, 0, 1),
+    Position = UDim2.new(0, 10, 1, -1),
+    BackgroundColor3 = C.accent,
+    BackgroundTransparency = 0.6,
+    BorderSizePixel = 0,
+    Parent = header,
+})
+create("TextLabel", {
+    Size = UDim2.new(1, -60, 1, 0),
+    Position = UDim2.new(0, 18, 0, 0),
+    BackgroundTransparency = 1,
+    Text = "❄  BF SIZE CUSTOMIZER",
+    TextColor3 = C.accentGlow,
+    Font = Enum.Font.GothamBold,
+    TextSize = 15,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    Parent = header,
+})
+
+local closeBtn = create("TextButton", {
+    Size = UDim2.new(0, 32, 0, 32),
+    Position = UDim2.new(1, -40, 0.5, -16),
+    BackgroundColor3 = Color3.fromRGB(180, 60, 80),
+    BorderSizePixel = 0,
+    Text = "×",
+    TextColor3 = C.text,
+    Font = Enum.Font.GothamBold,
+    TextSize = 18,
+    Parent = header,
+})
+create("UICorner", {CornerRadius = UDim.new(0, 8), Parent = closeBtn})
+
+closeBtn.MouseButton1Click:Connect(function()
+    gui:Destroy()
+    local tg = playerGui:FindFirstChild("BFSizeToggle")
+    if tg then tg:Destroy() end
+end)
+
+-- Drag (skips if pointer is over close button)
+local dragging, dragStart, startPos = false, nil, nil
+
+local function isOverButton(input, btn)
+    local p = btn.AbsolutePosition
+    local s = btn.AbsoluteSize
+    local x, y = input.Position.X, input.Position.Y
+    return x >= p.X and x <= p.X + s.X and y >= p.Y and y <= p.Y + s.Y
+end
+
+header.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+    or input.UserInputType == Enum.UserInputType.Touch then
+        if isOverButton(input, closeBtn) then return end
+        dragging = true
+        dragStart = input.Position
+        startPos = main.Position
     end
-    return "fruit"
-end
+end)
 
-local function getChar()
-    local c = LP.Character
-    if not c then return nil end
-    return c, c:FindFirstChild("HumanoidRootPart"), c:FindFirstChildOfClass("Humanoid")
-end
-
--- ══════════════ ENEMY SCAN ══════════════
-local function isEnemy(model)
-    if not model:IsA("Model") then return false end
-    if P:GetPlayerFromCharacter(model) then return false end
-    local h = model:FindFirstChildOfClass("Humanoid")
-    if not h then return false end
-    if h.Health <= 0 then return false end
-    -- NPCs (quest giver, shop, trainer) thường có MaxHealth vô hạn hoặc > 100000
-    if h.MaxHealth >= math.huge or h.MaxHealth > 100000 then return false end
-    -- lọc theo tên
-    local n = model.Name:lower()
-    if n:find("npc") or n:find("shop") or n:find("quest") or n:find("trainer") then
-        return false
+UserInputService.InputChanged:Connect(function(input)
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+                 or input.UserInputType == Enum.UserInputType.Touch) then
+        local d = input.Position - dragStart
+        main.Position = UDim2.new(
+            startPos.X.Scale, startPos.X.Offset + d.X,
+            startPos.Y.Scale, startPos.Y.Offset + d.Y
+        )
     end
-    -- có HumanoidRootPart mới đánh được
-    if not model:FindFirstChild("HumanoidRootPart") then return false end
-    return true
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+    or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end)
+
+--============================================================
+-- FLOATING TOGGLE + KEYBIND (fixed hide mechanism)
+--============================================================
+local toggleGui = create("ScreenGui", {
+    Name = "BFSizeToggle",
+    ResetOnSpawn = false,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+    Parent = playerGui,
+})
+
+local toggleBtn = create("TextButton", {
+    Size = UDim2.new(0, 44, 0, 44),
+    Position = UDim2.new(1, -64, 0, 70),
+    BackgroundColor3 = C.accentDark,
+    BorderSizePixel = 0,
+    Text = "❄",
+    TextColor3 = C.text,
+    Font = Enum.Font.GothamBold,
+    TextSize = 20,
+    AutoButtonColor = false,
+    Parent = toggleGui,
+})
+create("UICorner", {CornerRadius = UDim.new(1, 0), Parent = toggleBtn})
+create("UIStroke", {Color = C.accent, Thickness = 1.5, Parent = toggleBtn})
+
+toggleBtn.MouseButton1Click:Connect(function()
+    main.Visible = not main.Visible
+end)
+
+UserInputService.InputBegan:Connect(function(input, gp)
+    if gp then return end
+    if input.KeyCode == Enum.KeyCode.RightShift then
+        main.Visible = not main.Visible
+    end
+end)
+
+--============================================================
+-- TABS
+--============================================================
+local tabBar = create("Frame", {
+    Size = UDim2.new(1, 0, 0, 38),
+    Position = UDim2.new(0, 0, 0, 44),
+    BackgroundColor3 = C.panel,
+    BackgroundTransparency = 0.55,
+    BorderSizePixel = 0,
+    Parent = main,
+})
+
+local tabHolder = create("Frame", {
+    Size = UDim2.new(1, -20, 1, 0),
+    Position = UDim2.new(0, 10, 0, 0),
+    BackgroundTransparency = 1,
+    Parent = tabBar,
+})
+create("UIListLayout", {
+    FillDirection = Enum.FillDirection.Horizontal,
+    VerticalAlignment = Enum.VerticalAlignment.Center,
+    Padding = UDim.new(0, 6),
+    Parent = tabHolder,
+})
+
+local TABS = {"Body", "Weapons", "Settings"}
+local tabButtons, tabPages = {}, {}
+
+local contentArea = create("Frame", {
+    Size = UDim2.new(1, -20, 1, -44 - 38 - 20),
+    Position = UDim2.new(0, 10, 0, 44 + 38 + 10),
+    BackgroundColor3 = C.panel,
+    BackgroundTransparency = 0.4,
+    BorderSizePixel = 0,
+    Parent = main,
+})
+create("UICorner", {CornerRadius = UDim.new(0, 10), Parent = contentArea})
+
+local function switchTab(name)
+    for n, btn in pairs(tabButtons) do
+        btn.BackgroundColor3 = (n == name) and C.accentDark or C.panelLight
+        btn.TextColor3 = (n == name) and C.accentGlow or C.textDim
+    end
+    for n, page in pairs(tabPages) do
+        page.Visible = (n == name)
+    end
 end
 
-local function scanEnemies(cont, out, seen)
-    for _, v in ipairs(cont:GetChildren()) do
-        if not seen[v] then
-            if v:IsA("Model") then
-                if isEnemy(v) then
-                    seen[v] = true
-                    out[#out+1] = v
-                end
-            end
-            if v:IsA("Folder") or v:IsA("Model") then
-                if v:GetChildren()[1] then
-                    scanEnemies(v, out, seen)
-                end
-            end
+for _, name in ipairs(TABS) do
+    local btn = create("TextButton", {
+        Size = UDim2.new(0, 110, 0, 28),
+        BackgroundColor3 = C.panelLight,
+        BorderSizePixel = 0,
+        Text = name:upper(),
+        TextColor3 = C.textDim,
+        Font = Enum.Font.GothamBold,
+        TextSize = 12,
+        AutoButtonColor = false,
+        Parent = tabHolder,
+    })
+    create("UICorner", {CornerRadius = UDim.new(0, 6), Parent = btn})
+    tabButtons[name] = btn
+
+    btn.MouseButton1Click:Connect(function() switchTab(name) end)
+
+    local page = create("ScrollingFrame", {
+        Name = name .. "Page",
+        Size = UDim2.new(1, -16, 1, -16),
+        Position = UDim2.new(0, 8, 0, 8),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ScrollBarThickness = 4,
+        ScrollBarImageColor3 = C.accent,
+        CanvasSize = UDim2.new(0, 0, 0, 0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        Parent = contentArea,
+    })
+    create("UIListLayout", {
+        Padding = UDim.new(0, 8),
+        SortOrder = Enum.SortOrder.LayoutOrder,
+        Parent = page,
+    })
+    tabPages[name] = page
+end
+
+--============================================================
+-- SLIDER FACTORY
+--============================================================
+local function createSlider(parent, opts)
+    local label = opts.Label or "Slider"
+    local minV = opts.Min or 0
+    local maxV = opts.Max or 3
+    local defaultVal = opts.Default or 1
+    local suffix = opts.Suffix or "x"
+    local order = opts.Order or 0
+    local onChange = opts.OnChange
+
+    local row = create("Frame", {
+        Size = UDim2.new(1, -16, 0, 46),
+        BackgroundColor3 = C.bg,
+        BackgroundTransparency = 0.5,
+        BorderSizePixel = 0,
+        LayoutOrder = order,
+        Parent = parent,
+    })
+    create("UICorner", {CornerRadius = UDim.new(0, 8), Parent = row})
+
+    create("TextLabel", {
+        Size = UDim2.new(1, -16, 0, 18),
+        Position = UDim2.new(0, 10, 0, 5),
+        BackgroundTransparency = 1,
+        Text = label,
+        TextColor3 = C.text,
+        Font = Enum.Font.GothamMedium,
+        TextSize = 13,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Parent = row,
+    })
+
+    local valLbl = create("TextLabel", {
+        Size = UDim2.new(0, 70, 0, 18),
+        Position = UDim2.new(1, -80, 0, 5),
+        BackgroundTransparency = 1,
+        Text = string.format("%.2f%s", defaultVal, suffix),
+        TextColor3 = C.accent,
+        Font = Enum.Font.GothamBold,
+        TextSize = 13,
+        TextXAlignment = Enum.TextXAlignment.Right,
+        Parent = row,
+    })
+
+    local track = create("Frame", {
+        Size = UDim2.new(1, -20, 0, 6),
+        Position = UDim2.new(0, 10, 1, -14),
+        BackgroundColor3 = C.panelLight,
+        BorderSizePixel = 0,
+        Parent = row,
+    })
+    create("UICorner", {CornerRadius = UDim.new(1, 0), Parent = track})
+
+    local fill = create("Frame", {
+        Size = UDim2.new(0, 0, 1, 0),
+        BackgroundColor3 = C.accent,
+        BorderSizePixel = 0,
+        Parent = track,
+    })
+    create("UICorner", {CornerRadius = UDim.new(1, 0), Parent = fill})
+
+    local knob = create("Frame", {
+        Size = UDim2.new(0, 14, 0, 14),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(0, 0, 0.5, 0),
+        BackgroundColor3 = C.knob,
+        BorderSizePixel = 0,
+        Parent = track,
+    })
+    create("UICorner", {CornerRadius = UDim.new(1, 0), Parent = knob})
+    create("UIStroke", {Color = C.accent, Thickness = 1.5, Parent = knob})
+
+    local value = defaultVal
+    local drag = false
+
+    local function updateUI()
+        local pct = math.clamp((value - minV) / (maxV - minV), 0, 1)
+        fill.Size = UDim2.new(pct, 0, 1, 0)
+        knob.Position = UDim2.new(pct, 0, 0.5, 0)
+        valLbl.Text = string.format("%.2f%s", value, suffix)
+    end
+
+    local function setFromX(x)
+        local ax, w = track.AbsolutePosition.X, track.AbsoluteSize.X
+        local pct = math.clamp((x - ax) / w, 0, 1)
+        value = minV + (maxV - minV) * pct
+        local step = (maxV - minV) > 10 and 0.1 or 0.05
+        value = math.floor(value / step + 0.5) * step
+        value = math.clamp(value, minV, maxV)
+        updateUI()
+        if onChange then onChange(value) end
+    end
+
+    track.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            drag = true
+            setFromX(input.Position.X)
         end
-    end
-end
+    end)
 
-local enemyCache, lastScan = {}, 0
-local function getEnemies()
-    if tick() - lastScan < 0.15 then return enemyCache end
-    lastScan = tick()
-    local out, seen = {}, {}
-    -- ưu tiên folder Enemies nếu có
-    local ef = workspace:FindFirstChild("Enemies") or workspace:FindFirstChild("enemies")
-    if ef then scanEnemies(ef, out, seen) end
-    if #out == 0 then scanEnemies(workspace, out, seen) end
-    enemyCache = out
-    return out
-end
-
-local function nearestEnemy(maxDist)
-    local _, r = getChar()
-    if not r then return nil end
-    local best, bd = nil, maxDist or 250
-    for _, e in ipairs(getEnemies()) do
-        local er = e:FindFirstChild("HumanoidRootPart")
-        if er then
-            local d = (er.Position - r.Position).Magnitude
-            if d < bd then best, bd = e, d end
+    UserInputService.InputChanged:Connect(function(input)
+        if drag and (input.UserInputType == Enum.UserInputType.MouseMovement
+                  or input.UserInputType == Enum.UserInputType.Touch) then
+            setFromX(input.Position.X)
         end
-    end
-    return best, bd
-end
+    end)
 
--- ══════════════ WEAPON SEARCH ══════════════
-local function weaponOfType(wt)
-    local c, bp = LP.Character, LP:FindFirstChild("Backpack")
-    local names = {}
-    for _, src in ipairs({c, bp}) do
-        if src then
-            for _, v in ipairs(src:GetChildren()) do
-                if v:IsA("Tool") then names[#names+1] = v.Name end
-            end
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            drag = false
         end
-    end
-    for _, n in ipairs(names) do
-        if classify(n) == wt then return n end
-    end
-    return nil
-end
+    end)
 
--- ══════════════ ATTACK (FIXED) ══════════════
--- Key fix: đứng NGANG TẦM quái (không bay lên trời), cách 4 studs, quay mặt vào quái
-local function attackEnemy(enemy)
-    local c, r, h = getChar()
-    if not c or not r or not h or h.Health <= 0 then return end
-    if not enemy or not enemy.Parent then return end
-    local er = enemy:FindFirstChild("HumanoidRootPart")
-    if not er then return end
+    updateUI()
 
-    if r.Anchored then r.Anchored = false end
-
-    local ep = er.Position
-
-    -- đứng ngang tầm quái, 4 studs về phía player hiện tại (hoặc random nếu đè lên nhau)
-    local diff = r.Position - ep
-    if diff.Magnitude < 1 then
-        diff = Vector3.new(4, 0, 0)
-    else
-        diff = diff.Unit
-    end
-    local stand = ep + diff * 4
-
-    -- quay mặt về quái — hitbox hướng thẳng tới quái
-    r.CFrame = CFrame.lookAt(stand, ep)
-    r.Velocity = Vector3.zero
-
-    -- reset humanoid state nếu đang bị stun / physics
-    pcall(function() h:ChangeState(Enum.HumanoidStateType.Running) end)
-
-    -- equip vũ khí đúng loại
-    local tool = c:FindFirstChildOfClass("Tool")
-    if CFG.autoEquip then
-        local wn = weaponOfType(CFG.weaponType)
-        if not wn then
-            -- fallback: dùng vũ khí đang equip
-            if tool then wn = tool.Name end
-        end
-        if wn and (not tool or tool.Name ~= wn) then
-            pcall(function() CommF_:InvokeServer("equip", wn) end)
-            task.wait(0.1)
-            tool = c:FindFirstChildOfClass("Tool")
-        end
-    end
-
-    task.wait(0.05) -- CFrame apply + equip xong
-
-    -- BẮN CẢ 2: tool:Activate() + CommE_
-    if tool then pcall(function() tool:Activate() end) end
-    pcall(function() CommE_:FireServer() end)
-
-    -- fruit skills
-    if CFG.fruitSkills and CFG.weaponType == "fruit" then
-        for _, k in ipairs({"Z", "X", "C"}) do
-            pcall(function() CommE_:FireServer(k) end)
-        end
-    end
-end
-
--- ══════════════ GATHER (merged vào farm) ══════════════
-local function pullEnemiesNearby(centerPos, exclude)
-    local pulled = 0
-    for _, e in ipairs(getEnemies()) do
-        if e ~= exclude then
-            local er = e:FindFirstChild("HumanoidRootPart")
-            if er and (er.Position - centerPos).Magnitude < CFG.farmRange then
-                pulled = pulled + 1
-                if pulled <= 15 then
-                    local angle = pulled * 0.5
-                    local target = centerPos + Vector3.new(math.cos(angle) * 5, 0, math.sin(angle) * 5)
-                    pcall(function() e:PivotTo(CFrame.new(target)) end)
-                end
-            end
-        end
-    end
-end
-
--- ══════════════ QUEST (merged vào farm) ══════════════
-local lastQuestTick = 0
-local function tryQuest()
-    if tick() - lastQuestTick < 5 then return end
-    lastQuestTick = tick()
-    local ls = LP:FindFirstChild("leaderstats")
-    local lv = ls and ls:FindFirstChild("Level")
-    if lv then
-        pcall(function() CommF_:InvokeServer("startQuest", "Level", lv.Value) end)
-    end
-end
-
--- ══════════════ ESP ══════════════
-local espSet = {}
-
-local function clearESP(obj, tag)
-    if not obj then return end
-    local e = obj:FindFirstChild(tag or "ESP_HL", true)
-    if e then e:Destroy() end
-    local bb = obj:FindFirstChild("ESP_BB", true)
-    if bb then bb:Destroy() end
-end
-
-local function makeESP(obj, color, label, hpBar)
-    if obj:FindFirstChild("ESP_HL") then return end
-    local hl = Instance.new("Highlight")
-    hl.Name = "ESP_HL"
-    hl.FillColor = color
-    hl.OutlineColor = color
-    hl.FillTransparency = 0.6
-    hl.OutlineTransparency = 0
-    hl.Parent = obj
-
-    local attach = obj:FindFirstChild("HumanoidRootPart") or obj:FindFirstChildWhichIsA("BasePart") or obj.PrimaryPart
-    if not attach then return end
-
-    local bb = Instance.new("BillboardGui")
-    bb.Name = "ESP_BB"
-    bb.Size = UDim2.new(0, 130, 0, hpBar and 52 or 24)
-    bb.StudsOffset = Vector3.new(0, 3, 0)
-    bb.AlwaysOnTop = true
-    bb.Parent = attach
-
-    local nm = Instance.new("TextLabel")
-    nm.Size = UDim2.new(1, 0, 0, 17)
-    nm.BackgroundTransparency = 1
-    nm.TextColor3 = color
-    nm.Font = Enum.Font.GothamBold
-    nm.TextSize = 12
-    nm.TextStrokeTransparency = 0.3
-    nm.TextStrokeColor3 = Color3.new(0, 0, 0)
-    nm.Text = label
-    nm.Parent = bb
-
-    if hpBar then
-        local bg = Instance.new("Frame")
-        bg.Size = UDim2.new(0.9, 0, 0, 8)
-        bg.Position = UDim2.new(0.05, 0, 0, 20)
-        bg.BackgroundColor3 = Color3.fromRGB(35, 45, 38)
-        bg.BorderSizePixel = 0
-        bg.Parent = bb
-        local fc = Instance.new("UICorner"); fc.CornerRadius = UDim.new(0, 3); fc.Parent = bg
-
-        local fill = Instance.new("Frame")
-        fill.Name = "Fill"
-        fill.Size = UDim2.new(1, 0, 1, 0)
-        fill.BackgroundColor3 = color
-        fill.BorderSizePixel = 0
-        fill.Parent = bg
-        local fco = Instance.new("UICorner"); fco.CornerRadius = UDim.new(0, 3); fco.Parent = fill
-
-        local ds = Instance.new("TextLabel")
-        ds.Name = "Dist"
-        ds.Size = UDim2.new(1, 0, 0, 14)
-        ds.Position = UDim2.new(0, 0, 0, 32)
-        ds.BackgroundTransparency = 1
-        ds.TextColor3 = C.dim
-        ds.Font = Enum.Font.Gotham
-        ds.TextSize = 10
-        ds.Text = ""
-        ds.Parent = bb
-    end
-end
-
-local function tickESP()
-    -- clear hết nếu tắt hẳn
-    if not CFG.esp then
-        for obj, _ in pairs(espSet) do clearESP(obj) end
-        espSet = {}
-        return
-    end
-
-    local _, r = getChar()
-    local seen = {}
-
-    -- enemy ESP
-    if CFG.esp then
-        for _, e in ipairs(getEnemies()) do
-            seen[e] = true
-            espSet[e] = true
-            makeESP(e, C.acc, e.Name, true)
-            local er = e:FindFirstChild("HumanoidRootPart")
-            local h = e:FindFirstChildOfClass("Humanoid")
-            local bb = er and er:FindFirstChild("ESP_BB")
-            if bb and h then
-                local fill = bb:FindFirstChild("Fill", true)
-                if fill then fill.Size = UDim2.new(h.Health / h.MaxHealth, 0, 1, 0) end
-                local ds = bb:FindFirstChild("Dist")
-                if ds and r and er then
-                    ds.Text = string.format("%.0fm", (er.Position - r.Position).Magnitude)
-                end
-            end
-        end
-    end
-
-    -- player ESP
-    if CFG.espPlayers then
-        for _, pl in ipairs(P:GetPlayers()) do
-            if pl ~= LP and pl.Character then
-                seen[pl.Character] = true
-                espSet[pl.Character] = true
-                makeESP(pl.Character, Color3.fromRGB(80, 180, 255), pl.Name, true)
-                local pr = pl.Character:FindFirstChild("HumanoidRootPart")
-                local ph = pl.Character:FindFirstChildOfClass("Humanoid")
-                local bb = pr and pr:FindFirstChild("ESP_BB")
-                if bb and ph then
-                    local fill = bb:FindFirstChild("Fill", true)
-                    if fill then fill.Size = UDim2.new(ph.Health / ph.MaxHealth, 0, 1, 0) end
-                    local ds = bb:FindFirstChild("Dist")
-                    if ds and r and pr then
-                        ds.Text = string.format("%.0fm", (pr.Position - r.Position).Magnitude)
-                    end
-                end
-            end
-        end
-    end
-
-    -- fruit ESP
-    if CFG.espFruits then
-        for _, obj in ipairs(workspace:GetChildren()) do
-            if obj:IsA("Tool") and obj.Name:lower():find("fruit") then
-                seen[obj] = true
-                espSet[obj] = true
-                makeESP(obj, Color3.fromRGB(255, 220, 80), obj.Name, false)
-            elseif obj:IsA("Model") and obj.Name:lower():find("fruit") then
-                seen[obj] = true
-                espSet[obj] = true
-                makeESP(obj, Color3.fromRGB(255, 220, 80), obj.Name, false)
-            end
-        end
-        -- fallback: fruit folder
-        local ff = workspace:FindFirstChild("Fruits") or workspace:FindFirstChild("FruitSpawner")
-        if ff then
-            for _, obj in ipairs(ff:GetDescendants()) do
-                if (obj:IsA("Tool") or obj:IsA("Model") or obj:IsA("Part"))
-                    and (obj.Name:lower():find("fruit") or obj:GetAttribute("Fruit")) then
-                    seen[obj] = true
-                    espSet[obj] = true
-                    makeESP(obj, Color3.fromRGB(255, 220, 80), obj.Name, false)
-                end
-            end
-        end
-    end
-
-    -- flower / V2 race quest item ESP
-    if CFG.espFlowers then
-        local patterns = {"flower","petal","feather","crystal","gem","shard","fragment","essence","orb","pearl","trophy","artifact"}
-        for _, obj in ipairs(workspace:GetDescendants()) do
-            if (obj:IsA("Part") or obj:IsA("Model")) and not seen[obj] then
-                local n = obj.Name:lower()
-                local match = false
-                for _, p in ipairs(patterns) do
-                    if n:find(p, 1, true) then match = true; break end
-                end
-                if match and not obj:IsDescendantOf(LP.Character or LP) then
-                    seen[obj] = true
-                    espSet[obj] = true
-                    makeESP(obj, Color3.fromRGB(255, 100, 220), obj.Name, false)
-                end
-            end
-        end
-    end
-
-    -- cleanup
-    for obj, _ in pairs(espSet) do
-        if not seen[obj] then clearESP(obj); espSet[obj] = nil end
-    end
-end
-
--- ══════════════ TELEPORT ══════════════
-local ISLANDS = {
-    ["Sea 1"] = {
-        ["Starter Island"]   = Vector3.new(-1070, 15, -1070),
-        ["Marine Fortress"]  = Vector3.new(-2550, 15, -120),
-        ["Jungle"]           = Vector3.new(-1570, 15, 200),
-        ["Pirate Village"]   = Vector3.new(-750, 15, 4300),
-        ["Desert"]           = Vector3.new(840, 15, 2750),
-        ["Frozen Village"]   = Vector3.new(-60, 15, 1530),
-        ["Marine Ford"]      = Vector3.new(-2050, 15, -3470),
-        ["Skylands"]         = Vector3.new(220, 15, 660),
-        ["Prison"]           = Vector3.new(3450, 15, 950),
-        ["Colosseum"]        = Vector3.new(3750, 15, -870),
-        ["Magma Village"]    = Vector3.new(-5300, 15, -170),
-        ["Underwater City"]  = Vector3.new(6000, 15, -1200),
-        ["Fountain City"]    = Vector3.new(3400, 15, 3750),
-    },
-    ["Sea 2"] = {
-        ["Kingdom of Rose"]  = Vector3.new(400, 15, 3400),
-        ["Green Zone"]       = Vector3.new(500, 15, -2500),
-        ["Graveyard"]        = Vector3.new(-4000, 15, 1500),
-        ["Snow Mountain"]    = Vector3.new(200, 15, 5000),
-        ["Hot and Cold"]     = Vector3.new(2200, 15, 6400),
-        ["Cursed Ship"]      = Vector3.new(9500, 15, 5000),
-        ["Ice Castle"]       = Vector3.new(-5400, 15, 5500),
-        ["Forgotten Island"] = Vector3.new(-5000, 15, 3000),
-        ["Factory"]          = Vector3.new(1900, 15, -3000),
-        ["Sunken City"]      = Vector3.new(-1500, 15, -6500),
-    },
-    ["Sea 3"] = {
-        ["Port Town"]        = Vector3.new(3500, 15, 6200),
-        ["Hydra Island"]     = Vector3.new(1500, 15, -4800),
-        ["Great Tree"]       = Vector3.new(-1500, 15, -6800),
-        ["Floating Turtle"]  = Vector3.new(3000, 15, -4000),
-        ["Haunted Castle"]   = Vector3.new(-3700, 15, -5700),
-        ["Sea of Treats"]    = Vector3.new(2500, 15, -10000),
-        ["Castle on the Sea"]= Vector3.new(1000, 15, 7200),
-        ["Tiki Outpost"]     = Vector3.new(2000, 15, 3500),
-    },
-}
-
-local function teleportIsland(name)
-    local _, r = getChar()
-    if not r then return end
-
-    -- 1. Thử tìm trong workspace trước (chính xác hơn)
-    local searchPaths = {
-        workspace,
-        workspace:FindFirstChild("Map"),
-        workspace:FindFirstChild("Islands"),
-        workspace:FindFirstChild("Map") and workspace.Map:FindFirstChild("Islands"),
+    return {
+        set = function(v)
+            value = math.clamp(v, minV, maxV)
+            updateUI()
+            if onChange then onChange(value) end
+        end,
+        get = function() return value end,
     }
-    for _, root in ipairs(searchPaths) do
-        if root then
-            for _, obj in ipairs(root:GetDescendants()) do
-                if (obj:IsA("Model") or obj:IsA("BasePart"))
-                    and obj.Name:lower():find(name:lower(), 1, true) then
-                    local pos
-                    if obj:IsA("Model") then
-                        pos = obj:GetPivot().Position
-                    else
-                        pos = obj.Position
-                    end
-                    if pos then
-                        r.CFrame = CFrame.new(pos + Vector3.new(0, 25, 0))
-                        return true
-                    end
+end
+
+--============================================================
+-- SCALING CORE
+--============================================================
+local function scalePart(part, totalScale)
+    if not part or not part:IsA("BasePart") then return end
+
+    if not gameBaseSizes[part] then
+        gameBaseSizes[part] = part.Size
+    end
+    part.Size = gameBaseSizes[part] * totalScale
+    appliedScales[part] = totalScale
+
+    for _, child in ipairs(part:GetChildren()) do
+        if child:IsA("SpecialMesh") or child:IsA("Mesh") then
+            if not gameBaseSizes[child] then
+                gameBaseSizes[child] = child.Scale
+            end
+            child.Scale = gameBaseSizes[child] * totalScale
+        end
+    end
+end
+
+--============================================================
+-- BODY SCALING (works with all transformations)
+--============================================================
+local function applyBodyScales()
+    local char = player.Character
+    if not char then return end
+
+    local B = CONFIG.BodyScales
+    local overall = B.Overall
+    local handled = {}
+
+    -- Accessories first
+    for _, d in ipairs(char:GetDescendants()) do
+        if d:IsA("Accessory") or d:IsA("Accoutrement") then
+            for _, p in ipairs(d:GetDescendants()) do
+                if p:IsA("BasePart") then
+                    scalePart(p, B.Accessories * overall)
+                    handled[p] = true
                 end
             end
         end
     end
 
-    -- 2. Fallback: dùng toạ độ đã lưu (Y=40 để an toàn)
-    for _, sea in pairs(ISLANDS) do
-        if sea[name] then
-            r.CFrame = CFrame.new(sea[name] + Vector3.new(0, 25, 0))
-            return true
+    -- Named body parts
+    for _, d in ipairs(char:GetDescendants()) do
+        if d:IsA("BasePart") and not handled[d] then
+            if not d:FindFirstAncestorOfClass("Tool") then
+                local n = d.Name
+                if n == "Head" then
+                    scalePart(d, B.Head * overall); handled[d] = true
+                elseif n == "Torso" or n == "UpperTorso" or n == "LowerTorso" then
+                    scalePart(d, B.Torso * overall); handled[d] = true
+                elseif n:find("Arm") or n:find("Hand") then
+                    scalePart(d, B.Arms * overall); handled[d] = true
+                elseif n:find("Leg") or n:find("Foot") then
+                    scalePart(d, B.Legs * overall); handled[d] = true
+                end
+            end
         end
     end
-    return false
+
+    -- Everything else (transformation bodies, unknown parts)
+    for _, d in ipairs(char:GetDescendants()) do
+        if d:IsA("BasePart") and not handled[d] then
+            if not d:FindFirstAncestorOfClass("Tool") and d.Name ~= "HumanoidRootPart" then
+                scalePart(d, overall)
+                handled[d] = true
+            end
+        end
+    end
 end
 
--- ══════════════ GUI ══════════════
-local gui = Instance.new("ScreenGui")
-gui.Name = "BF_Outcome_v3"
-gui.ResetOnSpawn = false
-gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-gui.Parent = LP:WaitForChild("PlayerGui")
+--============================================================
+-- WEAPON SCALING (with mesh support)
+--============================================================
+local function scaleTool(tool, scale)
+    if not tool or not tool:IsA("Tool") then return end
+    for _, part in ipairs(tool:GetDescendants()) do
+        if part:IsA("BasePart") then
+            scalePart(part, scale)
+        end
+    end
+end
 
-local function corner(p, r) local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, r); c.Parent = p; return c end
-local function stroke(p, col, t) local s = Instance.new("UIStroke"); s.Color = col; s.Thickness = t or 1.5; s.Parent = p; return s end
+local function applyWeaponScales()
+    local containers = {player:FindFirstChild("Backpack")}
+    if player.Character then table.insert(containers, player.Character) end
 
--- ══════════ MAIN WINDOW ══════════
-local main = Instance.new("Frame")
-main.Size = UDim2.new(0, 340, 0, 500)
-main.Position = UDim2.new(0.5, -170, 0.5, -250)
-main.BackgroundColor3 = C.bg
-main.BorderSizePixel = 0
-main.Parent = gui
-corner(main, 14)
-stroke(main, C.acc, 1.5).Transparency = 0.5
+    for _, container in ipairs(containers) do
+        if container then
+            for _, tool in ipairs(container:GetChildren()) do
+                if tool:IsA("Tool") then
+                    local scale = CONFIG.WeaponScales[tool.Name] or 1
+                    scaleTool(tool, scale)
+                end
+            end
+        end
+    end
+end
 
--- title bar
-local tb = Instance.new("Frame")
-tb.Size = UDim2.new(1, 0, 0, 44)
-tb.BackgroundColor3 = C.surf
-tb.BorderSizePixel = 0
-tb.Parent = main
-corner(tb, 14)
-local tbFix = Instance.new("Frame")
-tbFix.Size = UDim2.new(1, 0, 0, 14)
-tbFix.Position = UDim2.new(0, 0, 1, -14)
-tbFix.BackgroundColor3 = C.surf
-tbFix.BorderSizePixel = 0
-tbFix.Parent = tb
+local function applyAll()
+    applyBodyScales()
+    applyWeaponScales()
+end
 
-local tt = Instance.new("TextLabel")
-tt.Size = UDim2.new(1, -60, 1, 0)
-tt.Position = UDim2.new(0, 16, 0, 0)
-tt.BackgroundTransparency = 1
-tt.Text = "OUTCOME // Blox Fruits v3"
-tt.TextColor3 = C.accHi
-tt.Font = Enum.Font.GothamBold
-tt.TextSize = 14
-tt.TextXAlignment = Enum.TextXAlignment.Left
-tt.Parent = tb
+--============================================================
+-- BODY TAB
+--============================================================
+do
+    local page = tabPages["Body"]
 
-local xBtn = Instance.new("TextButton")
-xBtn.Size = UDim2.new(0, 30, 0, 30)
-xBtn.Position = UDim2.new(1, -38, 0, 7)
-xBtn.BackgroundColor3 = C.red
-xBtn.Text = "✕"
-xBtn.TextColor3 = C.text
-xBtn.Font = Enum.Font.GothamBold
-xBtn.TextSize = 16
-xBtn.BorderSizePixel = 0
-xBtn.Parent = tb
-corner(xBtn, 8)
+    createSlider(page, {
+        Label = "Overall  (works with all fruit transformations)",
+        Min = 0.5, Max = 50, Default = 1, Order = 1,
+        OnChange = function(v)
+            CONFIG.BodyScales.Overall = v
+            if CONFIG.AutoApply then applyBodyScales() end
+        end,
+    })
+    createSlider(page, {
+        Label = "Head", Min = 0.3, Max = 3, Default = 1, Order = 2,
+        OnChange = function(v)
+            CONFIG.BodyScales.Head = v
+            if CONFIG.AutoApply then applyBodyScales() end
+        end,
+    })
+    createSlider(page, {
+        Label = "Torso", Min = 0.3, Max = 3, Default = 1, Order = 3,
+        OnChange = function(v)
+            CONFIG.BodyScales.Torso = v
+            if CONFIG.AutoApply then applyBodyScales() end
+        end,
+    })
+    createSlider(page, {
+        Label = "Arms", Min = 0.3, Max = 3, Default = 1, Order = 4,
+        OnChange = function(v)
+            CONFIG.BodyScales.Arms = v
+            if CONFIG.AutoApply then applyBodyScales() end
+        end,
+    })
+    createSlider(page, {
+        Label = "Legs", Min = 0.3, Max = 3, Default = 1, Order = 5,
+        OnChange = function(v)
+            CONFIG.BodyScales.Legs = v
+            if CONFIG.AutoApply then applyBodyScales() end
+        end,
+    })
+    createSlider(page, {
+        Label = "Accessories (hats, gear)", Min = 0.3, Max = 3, Default = 1, Order = 6,
+        OnChange = function(v)
+            CONFIG.BodyScales.Accessories = v
+            if CONFIG.AutoApply then applyBodyScales() end
+        end,
+    })
 
-local drag, ds, sp
-tb.InputBegan:Connect(function(i
+    local resetBody = create("TextButton", {
+        Size = UDim2.new(0, 140, 0, 32),
+        BackgroundColor3 = C.accentDark,
+        BorderSizePixel = 0,
+        Text = "RESET BODY",
+        TextColor3 = C.text,
+        Font = Enum.Font.GothamBold,
+        TextSize = 12,
+        LayoutOrder = 10,
+        Parent = page,
+    })
+    create("UICorner", {CornerRadius = UDim.new(0, 8), Parent = resetBody})
+    resetBody.MouseButton1Click:Connect(function()
+        CONFIG.BodyScales = {Overall = 1, Head = 1, Torso = 1, Arms = 1, Legs = 1, Accessories = 1}
+        local char = player.Character
+        if char then
+            for _, d in ipairs(char:GetDescendants()) do
+                if d:IsA("BasePart") and gameBaseSizes[d] then
+                    d.Size = gameBaseSizes[d]
+                    appliedScales[d] = 1
+                    for _, c in ipairs(d:GetChildren()) do
+                        if (c:IsA("SpecialMesh") or c:IsA("Mesh")) and gameBaseSizes[c] then
+                            c.Scale = gameBaseSizes[c]
+                        end
+                    end
+                end
+            end
+        end
+    end)
+end
+
+--============================================================
+-- WEAPONS TAB
+--============================================================
+local weaponRows = {}
+local weaponsPage = tabPages["Weapons"]
+
+local refreshBtn = create("TextButton", {
+    Size = UDim2.new(0, 160, 0, 30),
+    BackgroundColor3 = C.accentDark,
+    BorderSizePixel = 0,
+    Text = "↻ REFRESH LIST",
+    TextColor3 = C.text,
+    Font = Enum.Font.GothamBold,
+    TextSize = 12,
+    LayoutOrder = 0,
+    Parent = weaponsPage,
+})
+create("UICorner", {CornerRadius = UDim.new(0, 8), Parent = refreshBtn})
+
+local function rebuildWeaponList()
+    for _, row in ipairs(weaponRows) do row:Destroy() end
+    weaponRows = {}
+
+    local seen = {}
+    local containers = {player:FindFirstChild("Backpack")}
+    if player.Character then table.insert(containers, player.Character) end
+
+    local idx = 1
+    for _, container in ipairs(containers) do
+        if container then
+            for _, tool in ipairs(container:GetChildren()) do
+                if tool:IsA("Tool") and not seen[tool.Name] then
+                    seen[tool.Name] = true
+
+                    local row = create("Frame", {
+                        Size = UDim2.new(1, -8, 0, 44),
+                        BackgroundColor3 = C.bg,
+                        BackgroundTransparency = 0.5,
+                        BorderSizePixel = 0,
+                        LayoutOrder = idx,
+                        Parent = weaponsPage,
+                    })
+                    create("UICorner", {CornerRadius = UDim.new(0, 8), Parent = row})
+                    idx += 1
+
+                    create("TextLabel", {
+                        Size = UDim2.new(0, 130, 1, 0),
+                        Position = UDim2.new(0, 10, 0, 0),
+                        BackgroundTransparency = 1,
+                        Text = tool.Name,
+                        TextColor3 = C.text,
+                        Font = Enum.Font.GothamMedium,
+                        TextSize = 12,
+                        TextXAlignment = Enum.TextXAlignment.Left,
+                        TextTruncate = Enum.TextTruncate.AtEnd,
+                        Parent = row,
+                    })
+
+                    local track = create("Frame", {
+                        Size = UDim2.new(1, -210, 0, 6),
+                        Position = UDim2.new(0, 145, 0.5, -3),
+                        BackgroundColor3 = C.panelLight,
+                        BorderSizePixel = 0,
+                        Parent = row,
+                    })
+                    create("UICorner", {CornerRadius = UDim.new(1, 0), Parent = track})
+
+                    local fill = create("Frame", {
+                        Size = UDim2.new(0, 0, 1, 0),
+                        BackgroundColor3 = C.accent,
+                        BorderSizePixel = 0,
+                        Parent = track,
+                    })
+                    create("UICorner", {CornerRadius = UDim.new(1, 0), Parent = fill})
+
+                    local knob = create("Frame", {
+                        Size = UDim2.new(0, 12, 0, 12),
+                        AnchorPoint = Vector2.new(0.5, 0.5),
+                        Position = UDim2.new(0, 0, 0.5, 0),
+                        BackgroundColor3 = C.knob,
+                        BorderSizePixel = 0,
+                        Parent = track,
+                    })
+                    create("UICorner", {CornerRadius = UDim.new(1, 0), Parent = knob})
+                    create("UIStroke", {Color = C.accent, Thickness = 1.5, Parent = knob})
+
+                    local valLbl = create("TextLabel", {
+                        Size = UDim2.new(0, 55, 1, 0),
+                        Position = UDim2.new(1, -58, 0, 0),
+                        BackgroundTransparency = 1,
+                        Text = string.format("%.2fx", CONFIG.WeaponScales[tool.Name] or 1),
+                        TextColor3 = C.accent,
+                        Font = Enum.Font.GothamBold,
+                        TextSize = 12,
+                        TextXAlignment = Enum.TextXAlignment.Right,
+                        Parent = row,
+                    })
+
+                    local minV, maxV = 0.2, 50.0
+                    local val = CONFIG.WeaponScales[tool.Name] or 1.0
+                    local drg2 = false
+
+                    local function updateUI()
+                        local pct = math.clamp((val - minV) / (maxV - minV), 0, 1)
+                        fill.Size = UDim2.new(pct, 0, 1, 0)
+                        knob.Position = UDim2.new(pct, 0, 0.5, 0)
+                        valLbl.Text = string.format("%.2fx", val)
+                    end
+
+                    local function applyToAll(name, scale)
+                        local cons = {player:FindFirstChild("Backpack")}
+                        if player.Character then table.insert(cons, player.Character) end
+                        for _, c in ipairs(cons) do
+                            if c then
+                                for _, t in ipairs(c:GetChildren()) do
+                                    if t:IsA("Tool") and t.Name == name then
+                                        scaleTool(t, scale)
+                                    end
+                                end
+                            end
+                        end
+                    end
+
+                    local function setFromX(x)
+                        local ax, w = track.AbsolutePosition.X, track.AbsoluteSize.X
+                        local pct = math.clamp((x - ax) / w, 0, 1)
+                        val = minV + (maxV - minV) * pct
+                        val = math.floor(val / 0.05 + 0.5) * 0.05
+                        val = math.clamp(val, minV, maxV)
+                        CONFIG.WeaponScales[tool.Name] = val
+                        updateUI()
+                        applyToAll(tool.Name, val)
+                    end
+
+                    track.InputBegan:Connect(function(input)
+                        if input.UserInputType == Enum.UserInputType.MouseButton1
+                        or input.UserInputType == Enum.UserInputType.Touch then
+                            drg2 = true
+                            setFromX(input.Position.X)
+                        end
+                    end)
+                    UserInputService.InputChanged:Connect(function(input)
+                        if drg2 and (input.UserInputType == Enum.UserInputType.MouseMovement
+                                   or input.UserInputType == Enum.UserInputType.Touch) then
+                            setFromX(input.Position.X)
+                        end
+                    end)
+                    UserInputService.InputEnded:Connect(function(input)
+                        if input.UserInputType == Enum.UserInputType.MouseButton1
+                        or input.UserInputType == Enum.UserInputType.Touch then
+                            drg2 = false
+                        end
+                    end)
+
+                    updateUI()
+                    table.insert(weaponRows, row)
+                end
+            end
+        end
+    end
+
+    if #weaponRows == 0 then
+        local empty = create("TextLabel", {
+            Size = UDim2.new(1, 0, 0, 40),
+            BackgroundTransparency = 1,
+            Text = "No tools found. Equip or pick up a weapon first.",
+            TextColor3 = C.textDim,
+            Font = Enum.Font.Gotham,
+            TextSize = 12,
+            LayoutOrder = 1,
+            Parent = weaponsPage,
+        })
+        table.insert(weaponRows, empty)
+    end
+end
+
+refreshBtn.MouseButton1Click:Connect(rebuildWeaponList)
+
+local resetWeapons = create("TextButton", {
+    Size = UDim2.new(0, 160, 0, 30),
+    BackgroundColor3 = Color3.fromRGB(140, 40, 60),
+    BorderSizePixel = 0,
+    Text = "RESET ALL WEAPONS",
+    TextColor3 = C.text,
+    Font = Enum.Font.GothamBold,
+    TextSize = 12,
+    LayoutOrder = 9999,
+    Parent = weaponsPage,
+})
+create("UICorner", {CornerRadius = UDim.new(0, 8), Parent = resetWeapons})
+resetWeapons.MouseButton1Click:Connect(function()
+    for name, _ in pairs(CONFIG.WeaponScales) do
+        CONFIG.WeaponScales[name] = 1
+    end
+    local containers = {player:FindFirstChild("Backpack")}
+    if player.Character then table.insert(containers, player.Character) end
+    for _, c in ipairs(containers) do
+        if c then
+            for _, t in ipairs(c:GetChildren()) do
+                if t:IsA("Tool") then
+                    for _, p in ipairs(t:GetDescendants()) do
+                        if p:IsA("BasePart") and gameBaseSizes[p] then
+                            p.Size = gameBaseSizes[p]
+                            appliedScales[p] = 1
+                            for _, ch in ipairs(p:GetChildren()) do
+                                if (ch:IsA("SpecialMesh") or ch:IsA("Mesh")) and gameBaseSizes[ch] then
+                                    ch.Scale = gameBaseSizes[ch]
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    rebuildWeaponList()
+end)
+
+rebuildWeaponList()
+
+--============================================================
+-- SETTINGS TAB
+--============================================================
+do
+    local page = tabPages["Settings"]
+
+    local autoRow = create("Frame", {
+        Size = UDim2.new(1, -16, 0, 40),
+        BackgroundColor3 = C.bg,
+        BackgroundTransparency = 0.5,
+        BorderSizePixel = 0,
+        LayoutOrder = 1,
+        Parent = page,
+    })
+    create("UICorner", {CornerRadius = UDim.new(0, 8), Parent = autoRow})
+
+    create("TextLabel", {
+        Size = UDim2.new(1, -70, 1, 0),
+        Position = UDim2.new(0, 10, 0, 0),
+        BackgroundTransparency = 1,
+        Text = "Auto-Apply on slider change",
+        TextColor3 = C.text,
+        Font = Enum.Font.GothamMedium,
+        TextSize = 13,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Parent = autoRow,
+    })
+
+    local autoBtn = create("TextButton", {
+        Size = UDim2.new(0, 50, 0, 24),
+        Position = UDim2.new(1, -58, 0.5, -12),
+        BackgroundColor3 = C.accent,
+        BorderSizePixel = 0,
+        Text = "ON",
+        TextColor3 = C.bg,
+        Font = Enum.Font.GothamBold,
+        TextSize = 11,
+        Parent = autoRow,
+    })
+    create("UICorner", {CornerRadius = UDim.new(0, 6), Parent = autoBtn})
+
+    autoBtn.MouseButton1Click:Connect(function()
+        CONFIG.AutoApply = not CONFIG.AutoApply
+        autoBtn.Text = CONFIG.AutoApply and "ON" or "OFF"
+        autoBtn.BackgroundColor3 = CONFIG.AutoApply and C.accent or C.panelLight
+        autoBtn.TextColor3 = CONFIG.AutoApply and C.bg or C.textDim
+    end)
+
+    local applyBtn = create("TextButton", {
+        Size = UDim2.new(0, 200, 0, 34),
+        BackgroundColor3 = C.accentDark,
+        BorderSizePixel = 0,
+        Text = "APPLY ALL NOW",
+        TextColor3 = C.text,
+        Font = Enum.Font.GothamBold,
+        TextSize = 13,
+        LayoutOrder = 2,
+        Parent = page,
+    })
+    create("UICorner", {CornerRadius = UDim.new(0, 8), Parent = applyBtn})
+    applyBtn.MouseButton1Click:Connect(applyAll)
+
+    local info = create("TextLabel", {
+        Size = UDim2.new(1, -16, 0, 110),
+        BackgroundColor3 = C.bg,
+        BackgroundTransparency = 0.5,
+        BorderSizePixel = 0,
+        Text = "Controls:\n• RightShift — hide/show GUI\n• Floating ❄ button — hide/show GUI\n• Overall slider works with ALL fruit transformations\n• Max scale: x50\n• Weapons: full mesh support",
+        TextColor3 = C.textDim,
+        Font = Enum.Font.Gotham,
+        TextSize = 12,
+        TextWrapped = true,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        LayoutOrder = 3,
+        Parent = page,
+    })
+    create("UICorner", {CornerRadius = UDim.new(0, 8), Parent = info})
+end
+
+--============================================================
+-- CHARACTER HOOKS
+--============================================================
+local function hookCharacter(char)
+    char.ChildAdded:Connect(function(child)
+        if child:IsA("Tool") then
+            task.wait(0.05)
+            local scale = CONFIG.WeaponScales[child.Name]
+            if scale and scale ~= 1 then
+                scaleTool(child, scale)
+            end
+        end
+    end)
+end
+
+player.CharacterAdded:Connect(function(char)
+    hookCharacter(char)
+    char:WaitForChild("Humanoid", 5)
+    task.wait(1)
+    if CONFIG.AutoApply then
+        applyBodyScales()
+        rebuildWeaponList()
+    end
+end)
+
+if player.Character then
+    hookCharacter(player.Character)
+end
+
+--============================================================
+-- CHARACTER REFERENCE POLL (catches model swap transforms)
+--============================================================
+local lastChar = nil
+task.spawn(function()
+    while gui.Parent do
+        local char = player.Character
+        if char and char ~= lastChar then
+            lastChar = char
+            task.wait(0.15)
+            if CONFIG.AutoApply then
+                applyBodyScales()
+                applyWeaponScales()
+            end
+        end
+        task.wait(0.3)
+    end
+end)
+
+--============================================================
+-- GAME SIZE CHANGE POLL (catches buddha / in-place scaling)
+--============================================================
+task.spawn(function()
+    while gui.Parent do
+        local char = player.Character
+        if char then
+            for _, d in ipairs(char:GetDescendants()) do
+                if d:IsA("BasePart") and gameBaseSizes[d] and appliedScales[d] then
+                    local expected = gameBaseSizes[d] * appliedScales[d]
+                    local diff = math.abs(d.Size.X - expected.X)
+                               + math.abs(d.Size.Y - expected.Y)
+                               + math.abs(d.Size.Z - expected.Z)
+                    if diff > 0.5 then
+                        gameBaseSizes[d] = d.Size / appliedScales[d]
+                        d.Size = gameBaseSizes[d] * appliedScales[d]
+                        for _, c in ipairs(d:GetChildren()) do
+                            if (c:IsA("SpecialMesh") or c:IsA("Mesh")) and gameBaseSizes[c] then
+                                c.Scale = gameBaseSizes[c] * appliedScales[d]
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        task.wait(0.2)
+    end
+end)
+
+-- initial apply
+task.spawn(function()
+    task.wait(0.5)
+    applyAll()
+end)
+
+switchTab("Body")
+
+print("[BF Size Customizer v2] loaded. RightShift or ❄ to toggle.")
